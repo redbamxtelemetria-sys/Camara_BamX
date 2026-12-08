@@ -908,7 +908,7 @@
       btnExport.textContent = "⏳ Consultando Supabase...";
 
       try {
-        const urlConsulta = `${SUPABASE_URL}?select=created_at,semana_anio,dispositivo_id,temp_sht31,humedad_sht31,punto_rocio,temp_sonda_ds18b20,pwm_ventiladores,estado_alerta,detalle_error&dispositivo_id=eq.camara_01&created_at=gte.${encodeURIComponent(inicioISO)}&created_at=lte.${encodeURIComponent(finISO)}&order=created_at.asc&limit=50000`;
+        const urlConsulta = `${SUPABASE_URL}?select=created_at,semana_anio,dispositivo_id,temp_sht31,humedad_sht31,punto_rocio,temp_sonda_ds18b20,estado_alerta,detalle_error&dispositivo_id=eq.camara_01&created_at=gte.${encodeURIComponent(inicioISO)}&created_at=lte.${encodeURIComponent(finISO)}&order=created_at.asc&limit=50000`;
 
         const resp = await fetch(urlConsulta, {
           headers: {
