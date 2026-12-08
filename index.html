@@ -62,17 +62,10 @@
     button, .badge {
       border: none; border-radius: 999px; padding: 9px 16px; font-weight: 700; font-size: 0.84rem;
     }
-    button { cursor: pointer; color: white; transition: transform 0.1s, opacity 0.2s; }
+    button { cursor: pointer; color: white; transition: transform 0.1s, opacity 0.2s, background 0.15s, color 0.15s; }
     button:hover:not(:disabled) { opacity: 0.92; transform: translateY(-1px); }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-csv { background: var(--bamx-green); }
-    .btn-quick {
-      background: var(--bamx-green-soft);
-      color: var(--bamx-green-dark);
-      border: 1px solid #b7dfd2;
-      padding: 8px 14px;
-      font-size: 0.8rem;
-    }
     .btn-quick {
       background: var(--bamx-green-soft);
       color: var(--bamx-green-dark);
@@ -485,9 +478,9 @@
             <input type="date" id="fechaFin" />
           </div>
           <div class="preset-buttons">
-            <button type="button" class="btn-quick" onclick="seleccionarRangoDias(0)">Hoy</button>
-            <button type="button" class="btn-quick" onclick="seleccionarRangoDias(7)">Última semana</button>
-            <button type="button" class="btn-quick" onclick="seleccionarMesActual()">Este mes</button>
+            <button type="button" class="btn-quick" onclick="seleccionarRangoDias(0, this)">Hoy</button>
+            <button type="button" id="btnPresetSemana" class="btn-quick active" onclick="seleccionarRangoDias(7, this)">Última semana</button>
+            <button type="button" class="btn-quick" onclick="seleccionarMesActual(this)">Este mes</button>
           </div>
         </div>
 
@@ -829,20 +822,32 @@
       return `${anio}-${mes}-${dia}`;
     }
 
-    function seleccionarRangoDias(diasAtras) {
+    function marcarBotonRangoActivo(botonActivo) {
+      document.querySelectorAll(".btn-quick").forEach(btn => btn.classList.remove("active"));
+      if (botonActivo) {
+        botonActivo.classList.add("active");
+      }
+    }
+
+    function seleccionarRangoDias(diasAtras, boton = null) {
       const hoy = new Date();
       const inicio = new Date();
       inicio.setDate(hoy.getDate() - diasAtras);
       document.getElementById("fechaFin").value = formatoFechaInput(hoy);
       document.getElementById("fechaInicio").value = formatoFechaInput(inicio);
+      marcarBotonRangoActivo(boton);
     }
 
-    function seleccionarMesActual() {
+    function seleccionarMesActual(boton = null) {
       const hoy = new Date();
       const primerDia = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
       document.getElementById("fechaInicio").value = formatoFechaInput(primerDia);
       document.getElementById("fechaFin").value = formatoFechaInput(hoy);
+      marcarBotonRangoActivo(boton);
     }
+
+    document.getElementById("fechaInicio").addEventListener("change", () => marcarBotonRangoActivo(null));
+    document.getElementById("fechaFin").addEventListener("change", () => marcarBotonRangoActivo(null));
 
     function exportarRegistrosACSV(registros, nombreArchivo) {
       const headers = [
@@ -939,7 +944,7 @@
     });
 
     // Inicializar selector en "Última semana" al abrir el tablero
-    seleccionarRangoDias(7);
+    seleccionarRangoDias(7, document.getElementById("btnPresetSemana"));
   </script>
 </body>
 </html>
