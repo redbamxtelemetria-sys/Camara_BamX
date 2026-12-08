@@ -766,10 +766,30 @@
     // ==========================================
     btnCsv.addEventListener("click", () => {
       if (!dbRecords.length) return alert("Aún no hay registros guardados en Supabase.");
-      const headers = ["Fecha_Hora_Local", "Dispositivo", "Temp_SHT31_C", "Hum_SHT31_%", "Punto_Rocio_C", "Temp_DS18B20_C", "Ventiladores_PWM_%"];
+      const headers = [
+        "Fecha_Hora_Local",
+        "Dispositivo",
+        "Temp_SHT31_C",
+        "Hum_SHT31_%",
+        "Punto_Rocio_C",
+        "Temp_DS18B20_C",
+        "Ventiladores_PWM_%",
+        "Estado_Alerta",
+        "Detalle_Error"
+      ];
       const rows = dbRecords.map(r => {
         const fechaLocal = new Date(r.created_at).toLocaleString("es-MX").replace(",", "");
-        return [fechaLocal, r.dispositivo_id, r.temp_sht31, r.humedad_sht31, r.punto_rocio, r.temp_sonda_ds18b20, r.pwm_ventiladores].join(",");
+        return [
+          fechaLocal,
+          r.dispositivo_id,
+          r.temp_sht31,
+          r.humedad_sht31,
+          r.punto_rocio,
+          r.temp_sonda_ds18b20,
+          r.pwm_ventiladores,
+          r.estado_alerta || "NORMAL",
+          r.detalle_error || "NINGUNO"
+        ].join(",");
       });
       const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + [headers.join(","), ...rows].join("\n");
       const link = document.createElement("a");
