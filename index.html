@@ -290,7 +290,7 @@
 <body>
   <div class="top-strip">
     <span>RED BAMX · BANCOS DE ALIMENTOS DE MÉXICO</span>
-    <span>SISTEMA DE TELEMETRÍA Y CADENA DE FRÍO</span>
+    <span>SISTEMA DE TELEMETRÍA Y CADENA DE FRÍO · SUPABASE CLOUD</span>
   </div>
 
   <header>
@@ -298,7 +298,7 @@
       <img src="img/Logo-RED-BAMX_Mesa-de-trabajo-1.png" alt="Logo Red BAMX" class="brand-img" />
       <div>
         <h1>Tablero de Telemetría · Cadena de Frío</h1>
-        <div class="subtitle">Cámara Principal (SHT31) · Sonda de Temperatura (DS18B20) · Historial continuo acumulado</div>
+        <div class="subtitle">Cámara Principal (SHT31) · Sonda de Temperatura (DS18B20) · Persistencia en Supabase</div>
       </div>
     </div>
     <div class="actions">
@@ -322,13 +322,13 @@
           <div class="metric-box">
             <div class="metric-label">Temperatura SHT31</div>
             <div class="metric-value" id="shtTemp">-- °C</div>
-            <div class="metric-sub" id="dacTempSub">PWM19 PLC: 0.00 V</div>
+            <div class="metric-sub" id="fanPwmSub">Ventiladores PWM: 0 %</div>
           </div>
 
           <div class="metric-box">
             <div class="metric-label">Humedad Relativa</div>
             <div class="metric-value" id="shtHum">-- %</div>
-            <div class="metric-sub" id="dacHumSub">PWM18 PLC: 0.00 V</div>
+            <div class="metric-sub" id="dbStatusSub">Supabase: Sincronizado</div>
           </div>
         </div>
 
@@ -338,8 +338,8 @@
             <div style="font-size: 1.25rem; font-weight: 800; margin-top: 4px;" id="opStatus" class="status-ok">ESPERANDO</div>
           </div>
           <div style="text-align: right;">
-            <div class="metric-sub" id="lastLogText">Guardando 1 punto/min</div>
-            <div class="metric-sub" id="activeSensorTag">PLC: SHT31</div>
+            <div class="metric-sub" id="lastLogText">Cargando historial...</div>
+            <div class="metric-sub" id="activeSensorTag">Control: SHT31</div>
           </div>
         </div>
       </div>
@@ -397,7 +397,7 @@
     </div>
   </div>
 
-  <!-- Modal de Información del Equipo (incluye borrado protegido por contraseña) -->
+  <!-- Modal de Información del Equipo -->
   <div id="infoModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal-card">
       <div class="modal-header">
@@ -424,26 +424,25 @@
         </ul>
       </div>
       <div class="modal-footer">
-        <button id="btnClear" class="btn-admin-clear" title="Requiere contraseña">🔒 Reiniciar datos</button>
+        <button id="btnClear" class="btn-admin-clear" title="Recargar desde Supabase">🔄 Sincronizar DB</button>
         <button onclick="toggleInfoModal(false)" style="background: var(--tec-blue);">Cerrar</button>
       </div>
     </div>
   </div>
 
   <script>
+    // ==========================================
+    // 1. CONFIGURACIÓN MQTT (EN VIVO) Y SUPABASE (HISTORIAL)
+    // ==========================================
     const BROKER_WS       = "wss://test.mosquitto.org:8081/mqtt";
     const TOPIC_TELEMETRY = "banco_camara_01/telemetria";
-    const TOPIC_HISTORY   = "banco_camara_01/historial";
 
-    const LOG_INTERVAL_MS = 60000;
-    const ADMIN_PASSWORD  = "bamx2026";
-    const STORAGE_KEY_CSV = "bamx_persistent_csv_v1";
+    const SUPABASE_URL      = "https://potrurelfnbspaowiuyx.supabase.co/rest/v1/telemetria_bamx";
+    const SUPABASE_ANON_KEY = "sb_publishable_y3rxcZA9Q3HMJYLjSeVyUg_XDhkYvOM";
 
-    let lastSavedTime = 0;
     let alarmEnabled  = false;
     let lastBeepTime  = 0;
-    let historySynced = false;
-    let records       = JSON.parse(localStorage.getItem(STORAGE_KEY_CSV)) || [];
+    let dbRecords     = [];
 
     const badge     = document.getElementById("statusBadge");
     const btnCsv    = document.getElementById("btnCsv");
@@ -488,7 +487,7 @@
     });
 
     // ==========================================
-    // CÁLCULO DINÁMICO DEL PUNTO DE ROCÍO (MAGNUS)
+    // 2. CÁLCULO DINÁMICO DEL PUNTO DE ROCÍO (MAGNUS)
     // ==========================================
     function updateDewPointSection(tAir, hr) {
       if (tAir === null || tAir === "" || hr === null || hr === "" || Number(hr) <= 0) return;
@@ -521,7 +520,7 @@
     }
 
     // ==========================================
-    // GRÁFICA Y FUSIÓN CONTINUA SIN BORRADO
+    // 3. GRÁFICA Y CONSULTA A SUPABASE
     // ==========================================
     const ctx = document.getElementById("telemetryChart").getContext("2d");
     const chart = new Chart(ctx, {
@@ -545,44 +544,63 @@
       }
     });
 
-    function mergeAndSaveRecords(incomingList) {
-      if (!Array.isArray(incomingList) || incomingList.length === 0) return;
-
-      const map = new Map();
-      records.forEach(r => map.set(`${r.f}_${r.h}`, r));
-      incomingList.forEach(r => map.set(`${r.f}_${r.h}`, r));
-
-      records = Array.from(map.values());
+    async function cargarHistorialSupabase() {
       try {
-        localStorage.setItem(STORAGE_KEY_CSV, JSON.stringify(records));
-      } catch (e) {
-        console.warn("Almacenamiento local lleno:", e);
+        // Trae los últimos 1000 registros ordenados del más reciente al más antiguo
+        const url = `${SUPABASE_URL}?select=*&dispositivo_id=eq.camara_01&order=created_at.desc&limit=1000`;
+        const resp = await fetch(url, {
+          headers: {
+            "apikey": SUPABASE_ANON_KEY
+          }
+        });
+
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const rows = await resp.json();
+
+        // Invertir para orden cronológico en la gráfica
+        dbRecords = rows.reverse();
+        btnCsv.textContent = `📥 Descargar CSV (${dbRecords.length})`;
+        document.getElementById("dbStatusSub").textContent = "Supabase: Conectado";
+
+        if (dbRecords.length > 0) {
+          const recientes = dbRecords.slice(-60);
+          chart.data.labels = recientes.map(r => {
+            const d = new Date(r.created_at);
+            return d.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
+          });
+          chart.data.datasets[0].data = recientes.map(r => r.temp_sht31);
+          chart.data.datasets[1].data = recientes.map(r => r.temp_sonda_ds18b20);
+          chart.data.datasets[2].data = recientes.map(r => r.humedad_sht31);
+          chart.update();
+
+          const ultimo = dbRecords[dbRecords.length - 1];
+          const fechaUlt = new Date(ultimo.created_at);
+          document.getElementById("lastLogText").textContent =
+            `DB: ${fechaUlt.toLocaleDateString("es-MX")} ${fechaUlt.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}`;
+
+          // Si el ESP32 está offline en este momento, mostrar la última lectura guardada en DB
+          if (lastEspMessageTime === 0) {
+            document.getElementById("shtTemp").textContent = `${Number(ultimo.temp_sht31).toFixed(1)} °C`;
+            document.getElementById("shtHum").textContent  = `${Number(ultimo.humedad_sht31).toFixed(1)} %`;
+            document.getElementById("dsTemp").textContent  = `${Number(ultimo.temp_sonda_ds18b20).toFixed(1)} °C`;
+            document.getElementById("fanPwmSub").textContent = `Ventiladores PWM: ${ultimo.pwm_ventiladores} %`;
+            updateDewPointSection(ultimo.temp_sht31, ultimo.humedad_sht31);
+          }
+        } else {
+          document.getElementById("lastLogText").textContent = "DB lista · Esperando 1er registro";
+        }
+      } catch (err) {
+        console.error("Error leyendo Supabase:", err);
+        document.getElementById("dbStatusSub").textContent = "Supabase: Error de lectura";
       }
-      syncChartAndCounter();
     }
 
-    function syncChartAndCounter() {
-      const recientes = records.slice(-60);
-      chart.data.labels = recientes.map(r => r.h);
-      chart.data.datasets[0].data = recientes.map(r => r.ts === "" ? null : r.ts);
-      chart.data.datasets[1].data = recientes.map(r => r.td === "" ? null : r.td);
-      chart.data.datasets[2].data = recientes.map(r => r.hs === "" ? null : r.hs);
-      chart.update();
-
-      btnCsv.textContent = `📥 Descargar CSV (${records.length})`;
-      if (records.length > 0) {
-        const ultimo = records[records.length - 1];
-        document.getElementById("lastLogText").textContent = `Último: ${ultimo.f} ${ultimo.h}`;
-        updateDewPointSection(ultimo.ts, ultimo.hs);
-      } else {
-        document.getElementById("lastLogText").textContent = "Guardando 1 punto/min";
-      }
-    }
-
-    syncChartAndCounter();
+    // Cargar historial al abrir y actualizar cada 60 segundos
+    cargarHistorialSupabase();
+    setInterval(cargarHistorialSupabase, 60000);
 
     // ==========================================
-    // CONEXIÓN MQTT Y DETECCIÓN REAL DEL ESP32
+    // 4. CONEXIÓN MQTT EN TIEMPO REAL
     // ==========================================
     let lastEspMessageTime = 0;
     const ESP_TIMEOUT_MS   = 15000;
@@ -609,14 +627,7 @@
 
     client.on("connect", () => {
       checkEspConnection();
-      client.subscribe([TOPIC_HISTORY, TOPIC_TELEMETRY]);
-
-      setTimeout(() => {
-        historySynced = true;
-        if (records.length > 0) {
-          client.publish(TOPIC_HISTORY, JSON.stringify(records), { retain: true });
-        }
-      }, 2000);
+      client.subscribe(TOPIC_TELEMETRY);
     });
 
     client.on("close", () => {
@@ -626,94 +637,44 @@
 
     client.on("message", (topic, message) => {
       try {
+        if (topic !== TOPIC_TELEMETRY) return;
         const raw = message.toString();
         if (!raw) return;
 
-        if (topic === TOPIC_HISTORY) {
-          const parsed = JSON.parse(raw);
+        const data = JSON.parse(raw);
+        const now = Date.now();
 
-          if (parsed && parsed.clear === true) {
-            records = [];
-            lastSavedTime = 0;
-            localStorage.setItem(STORAGE_KEY_CSV, JSON.stringify([]));
-            syncChartAndCounter();
-            historySynced = true;
-            return;
-          }
+        lastEspMessageTime = now;
+        checkEspConnection();
 
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            const totalAntes = records.length;
-            mergeAndSaveRecords(parsed);
-            if (records.length > parsed.length && records.length >= totalAntes && client.connected) {
-              client.publish(TOPIC_HISTORY, JSON.stringify(records), { retain: true });
-            }
-          }
-          historySynced = true;
-          return;
+        const tSht = data.temp_sht ?? data.temp ?? null;
+        const hSht = data.hum_sht  ?? data.hum  ?? null;
+        const tDs  = data.temp_ds  ?? null;
+        const pwmV = data.pwm_vent ?? 0;
+
+        document.getElementById("shtTemp").textContent   = tSht !== null ? `${Number(tSht).toFixed(1)} °C` : "-- °C";
+        document.getElementById("shtHum").textContent    = hSht !== null ? `${Number(hSht).toFixed(1)} %`  : "-- %";
+        document.getElementById("dsTemp").textContent    = tDs  !== null ? `${Number(tDs).toFixed(1)} °C`  : "-- °C";
+        document.getElementById("fanPwmSub").textContent = `Ventiladores PWM: ${pwmV} %`;
+
+        const diffEl = document.getElementById("sensorDiffVal");
+        if (tSht !== null && tDs !== null) {
+          const diff = Number(tSht) - Number(tDs);
+          diffEl.textContent = `${diff >= 0 ? "+" : ""}${diff.toFixed(1)} °C`;
+        } else {
+          diffEl.textContent = "-- °C";
         }
 
-        if (topic === TOPIC_TELEMETRY) {
-          const data = JSON.parse(raw);
-          const now = Date.now();
+        document.getElementById("activeSensorTag").textContent = `Control: ${data.sensor || "SHT31"}`;
+        updateDewPointSection(tSht, hSht);
 
-          lastEspMessageTime = now;
-          checkEspConnection();
+        const opEl = document.getElementById("opStatus");
+        opEl.textContent = data.estado || "NORMAL";
+        opEl.className = data.alerta ? "status-alert" : "status-ok";
 
-          const tSht = data.temp_sht ?? data.temp ?? null;
-          const hSht = data.hum_sht  ?? data.hum  ?? null;
-          const tDs  = data.temp_ds  ?? null;
-
-          document.getElementById("shtTemp").textContent = tSht !== null ? `${Number(tSht).toFixed(1)} °C` : "-- °C";
-          document.getElementById("shtHum").textContent  = hSht !== null ? `${Number(hSht).toFixed(1)} %`  : "-- %";
-          document.getElementById("dsTemp").textContent  = tDs  !== null ? `${Number(tDs).toFixed(1)} °C`  : "-- °C";
-
-          const diffEl = document.getElementById("sensorDiffVal");
-          if (tSht !== null && tDs !== null) {
-            const diff = Number(tSht) - Number(tDs);
-            diffEl.textContent = `${diff >= 0 ? "+" : ""}${diff.toFixed(1)} °C`;
-          } else {
-            diffEl.textContent = "-- °C";
-          }
-
-          document.getElementById("dacTempSub").textContent = `PWM19 PLC: ${Number(data.v_temp || 0).toFixed(2)} V`;
-          document.getElementById("dacHumSub").textContent  = `PWM18 PLC: ${Number(data.v_hum || 0).toFixed(2)} V`;
-          document.getElementById("activeSensorTag").textContent = `PLC: ${data.sensor || "SHT31"}`;
-
-          updateDewPointSection(tSht, hSht);
-
-          const opEl = document.getElementById("opStatus");
-          opEl.textContent = data.estado || "NORMAL";
-          opEl.className = data.alerta ? "status-alert" : "status-ok";
-
-          if (data.alerta && (now - lastBeepTime >= 5000)) {
-            lastBeepTime = now;
-            playBeep(880, 0.3);
-          }
-
-          if (!historySynced) return;
-
-          const fechaHoy    = new Date().toLocaleDateString("es-MX");
-          const minuteLabel = new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
-          const yaExisteEsteMinuto = records.some(r => r.f === fechaHoy && r.h === minuteLabel);
-
-          if (!yaExisteEsteMinuto && (records.length === 0 || (now - lastSavedTime >= LOG_INTERVAL_MS))) {
-            lastSavedTime = now;
-
-            const nuevoPunto = [{
-              f: fechaHoy,
-              h: minuteLabel,
-              ts: tSht ?? "",
-              hs: hSht ?? "",
-              td: tDs ?? "",
-              e: data.estado || "NORMAL"
-            }];
-
-            mergeAndSaveRecords(nuevoPunto);
-
-            if (client.connected) {
-              client.publish(TOPIC_HISTORY, JSON.stringify(records), { retain: true });
-            }
-          }
+        if (data.alerta && (now - lastBeepTime >= 5000)) {
+          lastBeepTime = now;
+          playBeep(880, 0.3);
         }
       } catch (e) {
         console.error("Error procesando JSON MQTT:", e);
@@ -721,39 +682,28 @@
     });
 
     // ==========================================
-    // DESCARGAR CSV COMPLETO Y BORRADO CON CLAVE
+    // 5. DESCARGAR CSV DESDE SUPABASE Y REFRESCO MANUAL
     // ==========================================
     btnCsv.addEventListener("click", () => {
-      if (!records.length) return alert("Aún no hay registros guardados.");
-      const headers = ["Fecha", "Hora", "Temp_SHT31_C", "Hum_SHT31_%", "Temp_DS18B20_C", "Estado"];
-      const rows = records.map(r => [r.f, r.h, r.ts, r.hs, r.td, r.e].join(","));
+      if (!dbRecords.length) return alert("Aún no hay registros guardados en Supabase.");
+      const headers = ["Fecha_Hora_Local", "Dispositivo", "Temp_SHT31_C", "Hum_SHT31_%", "Punto_Rocio_C", "Temp_DS18B20_C", "Ventiladores_PWM_%"];
+      const rows = dbRecords.map(r => {
+        const fechaLocal = new Date(r.created_at).toLocaleString("es-MX").replace(",", "");
+        return [fechaLocal, r.dispositivo_id, r.temp_sht31, r.humedad_sht31, r.punto_rocio, r.temp_sonda_ds18b20, r.pwm_ventiladores].join(",");
+      });
       const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + [headers.join(","), ...rows].join("\n");
       const link = document.createElement("a");
       link.setAttribute("href", encodeURI(csvContent));
-      link.setAttribute("download", `telemetria_cadena_frio_bamx_${new Date().toISOString().slice(0,10)}.csv`);
+      link.setAttribute("download", `telemetria_bamx_supabase_${new Date().toISOString().slice(0,10)}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
     });
 
-    btnClear.addEventListener("click", () => {
-      const clave = prompt("Ingresa la contraseña de administrador para borrar el historial:");
-      if (clave === null) return;
-      if (clave !== ADMIN_PASSWORD) {
-        alert("Contraseña incorrecta. No se borraron los datos.");
-        return;
-      }
-
-      records = [];
-      lastSavedTime = 0;
-      localStorage.setItem(STORAGE_KEY_CSV, JSON.stringify([]));
-      syncChartAndCounter();
+    btnClear.addEventListener("click", async () => {
+      await cargarHistorialSupabase();
       toggleInfoModal(false);
-
-      if (client && client.connected) {
-        client.publish(TOPIC_HISTORY, JSON.stringify({ clear: true }), { retain: true });
-      }
-      alert("Historial reiniciado correctamente en todos los dispositivos.");
+      alert(`Historial sincronizado con Supabase (${dbRecords.length} registros).`);
     });
   </script>
 </body>
