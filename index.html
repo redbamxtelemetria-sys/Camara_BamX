@@ -367,7 +367,6 @@
       </div>
     </div>
     <div class="actions">
-      <button id="btnCsv" class="btn-csv" title="Descarga los últimos 1000 registros cargados">📥 CSV Reciente (0)</button>
       <button id="btnInfo" class="btn-info" title="Créditos del proyecto">ℹ️ Equipo</button>
       <span id="statusBadge" class="badge">ESP32 Offline</span>
     </div>
@@ -537,7 +536,6 @@
     let dbRecords = [];
 
     const badge     = document.getElementById("statusBadge");
-    const btnCsv    = document.getElementById("btnCsv");
     const btnClear  = document.getElementById("btnClear");
     const btnInfo   = document.getElementById("btnInfo");
     const infoModal = document.getElementById("infoModal");
@@ -709,7 +707,6 @@
         const rows = await resp.json();
 
         dbRecords = rows.reverse();
-        btnCsv.textContent = `📥 CSV Reciente (${dbRecords.length})`;
         document.getElementById("dbStatusSub").textContent = "Supabase: Conectado";
 
         if (dbRecords.length > 0) {
@@ -878,12 +875,6 @@
       URL.revokeObjectURL(url);
     }
 
-    // Botón superior: descarga los últimos registros ya cargados en memoria
-    btnCsv.addEventListener("click", () => {
-      if (!dbRecords.length) return alert("Aún no hay registros guardados en Supabase.");
-      const hoyStr = formatoFechaInput(new Date());
-      exportarRegistrosACSV(dbRecords, `telemetria_bamx_reciente_${hoyStr}.csv`);
-    });
 
     // Panel inferior: consulta y descarga exactamente el rango de fechas elegido
     async function descargarCSVPorFechas() {
