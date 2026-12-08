@@ -65,13 +65,19 @@
     button { cursor: pointer; color: white; transition: transform 0.1s, opacity 0.2s; }
     button:hover:not(:disabled) { opacity: 0.92; transform: translateY(-1px); }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn-alarm { background: var(--bamx-orange); }
     .btn-csv { background: var(--bamx-green); }
+    .btn-quick {
+      background: var(--bamx-green-soft);
+      color: var(--bamx-green-dark);
+      border: 1px solid #b7dfd2;
+      padding: 8px 14px;
+      font-size: 0.8rem;
+    }
     .btn-info { background: var(--tec-blue); display: inline-flex; align-items: center; gap: 6px; }
     .badge { background: var(--bamx-red); color: white; }
     .badge.online { background: var(--bamx-green); }
 
-    .container { max-width: 1220px; margin: 20px auto; padding: 0 20px; }
+    .container { max-width: 1220px; margin: 20px auto; padding: 0 20px 30px; }
 
     .split-layout {
       display: grid;
@@ -97,6 +103,10 @@
     .zone-panel.probe-side { border-top-color: var(--bamx-orange); }
     .zone-panel.dew-side {
       border-top-color: var(--dew-cyan);
+      margin-top: 20px;
+    }
+    .zone-panel.export-side {
+      border-top-color: var(--bamx-green);
       margin-top: 20px;
     }
     .zone-panel.sensor-offline {
@@ -163,6 +173,48 @@
       align-items: center;
       flex-wrap: wrap;
       gap: 12px;
+    }
+
+    /* Barra de exportación por fechas */
+    .filter-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .date-inputs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: flex-end;
+    }
+    .date-group label {
+      display: block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .date-group input[type="date"] {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.86rem;
+      color: var(--text);
+      background: #f8fafc;
+      font-weight: 600;
+    }
+    .date-group input[type="date"]:focus {
+      outline: 2px solid var(--bamx-green);
+      background: #ffffff;
+    }
+    .preset-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
     }
 
     .chart-box {
@@ -315,8 +367,7 @@
       </div>
     </div>
     <div class="actions">
-      <button id="btnAlarm" class="btn-alarm">🔊 Activar Alarma</button>
-      <button id="btnCsv" class="btn-csv">📥 Descargar CSV (0)</button>
+      <button id="btnCsv" class="btn-csv" title="Descarga los últimos 1000 registros cargados">📥 CSV Reciente (0)</button>
       <button id="btnInfo" class="btn-info" title="Créditos del proyecto">ℹ️ Equipo</button>
       <span id="statusBadge" class="badge">ESP32 Offline</span>
     </div>
@@ -405,6 +456,36 @@
       </div>
     </div>
 
+    <!-- Panel de Exportación Histórica por Fechas y Semanas -->
+    <div class="zone-panel export-side">
+      <div class="zone-header">
+        <span class="zone-title">Exportación de Bitácora Histórica · Filtro por Fechas</span>
+        <span class="tag" id="exportStatusTag">CLASIFICADO POR SEMANA (ISO)</span>
+      </div>
+
+      <div class="filter-controls">
+        <div class="date-inputs">
+          <div class="date-group">
+            <label for="fechaInicio">Desde</label>
+            <input type="date" id="fechaInicio" />
+          </div>
+          <div class="date-group">
+            <label for="fechaFin">Hasta</label>
+            <input type="date" id="fechaFin" />
+          </div>
+          <div class="preset-buttons">
+            <button type="button" class="btn-quick" onclick="seleccionarRangoDias(0)">Hoy</button>
+            <button type="button" class="btn-quick" onclick="seleccionarRangoDias(7)">Última semana</button>
+            <button type="button" class="btn-quick" onclick="seleccionarMesActual()">Este mes</button>
+          </div>
+        </div>
+
+        <button type="button" id="btnExportRange" class="btn-csv" onclick="descargarCSVPorFechas()">
+          📅 Descargar Reporte CSV
+        </button>
+      </div>
+    </div>
+
     <div class="chart-box">
       <canvas id="telemetryChart"></canvas>
     </div>
@@ -453,13 +534,10 @@
     const SUPABASE_URL      = "https://potrurelfnbspaowiuyx.supabase.co/rest/v1/telemetria_bamx";
     const SUPABASE_ANON_KEY = "sb_publishable_y3rxcZA9Q3HMJYLjSeVyUg_XDhkYvOM";
 
-    let alarmEnabled  = false;
-    let lastBeepTime  = 0;
-    let dbRecords     = [];
+    let dbRecords = [];
 
     const badge     = document.getElementById("statusBadge");
     const btnCsv    = document.getElementById("btnCsv");
-    const btnAlarm  = document.getElementById("btnAlarm");
     const btnClear  = document.getElementById("btnClear");
     const btnInfo   = document.getElementById("btnInfo");
     const infoModal = document.getElementById("infoModal");
@@ -475,28 +553,6 @@
       if (e.key === "Escape" && infoModal.classList.contains("open")) {
         toggleInfoModal(false);
       }
-    });
-
-    function playBeep(freq = 880, duration = 0.25) {
-      if (!alarmEnabled) return;
-      try {
-        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = "sine";
-        osc.frequency.value = freq;
-        gain.gain.value = 0.15;
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + duration);
-      } catch (e) {}
-    }
-
-    btnAlarm.addEventListener("click", () => {
-      alarmEnabled = !alarmEnabled;
-      btnAlarm.textContent = alarmEnabled ? "🔕 Silenciar Alarma" : "🔊 Activar Alarma";
-      if (alarmEnabled) playBeep(660, 0.15);
     });
 
     // ==========================================
@@ -546,8 +602,8 @@
     // 3. ESTADO VISUAL INDIVIDUAL DE CADA SENSOR
     // ==========================================
     function actualizarEstadoSensores(tSht, hSht, tDs, esHistorial = false) {
-      const shtConectado = (tSht !== null && hSht !== null);
-      const dsConectado  = (tDs !== null);
+      const shtConectado = (tSht !== null && hSht !== null && Number(hSht) > 0);
+      const dsConectado  = (tDs !== null && Number(tDs) !== 0);
 
       const shtPanel    = document.getElementById("shtPanel");
       const shtStateTag = document.getElementById("shtStateTag");
@@ -653,7 +709,7 @@
         const rows = await resp.json();
 
         dbRecords = rows.reverse();
-        btnCsv.textContent = `📥 Descargar CSV (${dbRecords.length})`;
+        btnCsv.textContent = `📥 CSV Reciente (${dbRecords.length})`;
         document.getElementById("dbStatusSub").textContent = "Supabase: Conectado";
 
         if (dbRecords.length > 0) {
@@ -732,9 +788,8 @@
         if (!raw) return;
 
         const data = JSON.parse(raw);
-        const now = Date.now();
 
-        lastEspMessageTime = now;
+        lastEspMessageTime = Date.now();
         checkEspConnection();
 
         const tSht = data.temp_sht ?? null;
@@ -751,23 +806,40 @@
         const opEl = document.getElementById("opStatus");
         opEl.textContent = data.estado || "NORMAL";
         opEl.className = data.alerta ? "status-alert" : "status-ok";
-
-        if (data.alerta && (now - lastBeepTime >= 5000)) {
-          lastBeepTime = now;
-          playBeep(880, 0.3);
-        }
       } catch (e) {
         console.error("Error procesando JSON MQTT:", e);
       }
     });
 
     // ==========================================
-    // 6. DESCARGAR CSV DESDE SUPABASE Y REFRESCO MANUAL
+    // 6. EXPORTACIÓN CSV (RECIENTE Y POR RANGO DE FECHAS)
     // ==========================================
-    btnCsv.addEventListener("click", () => {
-      if (!dbRecords.length) return alert("Aún no hay registros guardados en Supabase.");
+    function formatoFechaInput(fechaObj) {
+      const anio = fechaObj.getFullYear();
+      const mes  = String(fechaObj.getMonth() + 1).padStart(2, "0");
+      const dia  = String(fechaObj.getDate()).padStart(2, "0");
+      return `${anio}-${mes}-${dia}`;
+    }
+
+    function seleccionarRangoDias(diasAtras) {
+      const hoy = new Date();
+      const inicio = new Date();
+      inicio.setDate(hoy.getDate() - diasAtras);
+      document.getElementById("fechaFin").value = formatoFechaInput(hoy);
+      document.getElementById("fechaInicio").value = formatoFechaInput(inicio);
+    }
+
+    function seleccionarMesActual() {
+      const hoy = new Date();
+      const primerDia = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+      document.getElementById("fechaInicio").value = formatoFechaInput(primerDia);
+      document.getElementById("fechaFin").value = formatoFechaInput(hoy);
+    }
+
+    function exportarRegistrosACSV(registros, nombreArchivo) {
       const headers = [
         "Fecha_Hora_Local",
+        "Semana_Anio",
         "Dispositivo",
         "Temp_SHT31_C",
         "Hum_SHT31_%",
@@ -777,34 +849,101 @@
         "Estado_Alerta",
         "Detalle_Error"
       ];
-      const rows = dbRecords.map(r => {
+
+      const rows = registros.map(r => {
         const fechaLocal = new Date(r.created_at).toLocaleString("es-MX").replace(",", "");
         return [
-          fechaLocal,
-          r.dispositivo_id,
-          r.temp_sht31,
-          r.humedad_sht31,
-          r.punto_rocio,
-          r.temp_sonda_ds18b20,
-          r.pwm_ventiladores,
-          r.estado_alerta || "NORMAL",
-          r.detalle_error || "NINGUNO"
+          `"${fechaLocal}"`,
+          `"${r.semana_anio || ""}"`,
+          `"${r.dispositivo_id || "camara_01"}"`,
+          r.temp_sht31 ?? "",
+          r.humedad_sht31 ?? "",
+          r.punto_rocio ?? "",
+          r.temp_sonda_ds18b20 ?? "",
+          r.pwm_ventiladores ?? 0,
+          `"${(r.estado_alerta || "NORMAL").replace(/"/g, '""')}"`,
+          `"${(r.detalle_error || "NINGUNO").replace(/"/g, '""')}"`
         ].join(",");
       });
-      const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + [headers.join(","), ...rows].join("\n");
+
+      const csvContent = "\uFEFF" + [headers.join(","), ...rows].join("\n");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      link.setAttribute("href", encodeURI(csvContent));
-      link.setAttribute("download", `telemetria_bamx_supabase_${new Date().toISOString().slice(0,10)}.csv`);
+      link.href = url;
+      link.download = nombreArchivo;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }
+
+    // Botón superior: descarga los últimos registros ya cargados en memoria
+    btnCsv.addEventListener("click", () => {
+      if (!dbRecords.length) return alert("Aún no hay registros guardados en Supabase.");
+      const hoyStr = formatoFechaInput(new Date());
+      exportarRegistrosACSV(dbRecords, `telemetria_bamx_reciente_${hoyStr}.csv`);
     });
+
+    // Panel inferior: consulta y descarga exactamente el rango de fechas elegido
+    async function descargarCSVPorFechas() {
+      const inicio = document.getElementById("fechaInicio").value;
+      const fin = document.getElementById("fechaFin").value;
+      const btnExport = document.getElementById("btnExportRange");
+      const statusTag = document.getElementById("exportStatusTag");
+
+      if (!inicio || !fin) {
+        alert("Selecciona la fecha de inicio y la fecha de fin.");
+        return;
+      }
+      if (inicio > fin) {
+        alert("La fecha 'Desde' no puede ser mayor que la fecha 'Hasta'.");
+        return;
+      }
+
+      const inicioISO = `${inicio}T00:00:00-07:00`;
+      const finISO    = `${fin}T23:59:59-07:00`;
+
+      btnExport.disabled = true;
+      btnExport.textContent = "⏳ Consultando Supabase...";
+
+      try {
+        const urlConsulta = `${SUPABASE_URL}?select=created_at,semana_anio,dispositivo_id,temp_sht31,humedad_sht31,punto_rocio,temp_sonda_ds18b20,pwm_ventiladores,estado_alerta,detalle_error&dispositivo_id=eq.camara_01&created_at=gte.${encodeURIComponent(inicioISO)}&created_at=lte.${encodeURIComponent(finISO)}&order=created_at.asc&limit=50000`;
+
+        const resp = await fetch(urlConsulta, {
+          headers: {
+            "apikey": SUPABASE_ANON_KEY,
+            "Content-Type": "application/json"
+          }
+        });
+
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const datos = await resp.json();
+
+        if (datos.length === 0) {
+          alert(`No hay registros guardados entre el ${inicio} y el ${fin}.`);
+          return;
+        }
+
+        statusTag.textContent = `${datos.length} REGISTROS EXPORTADOS`;
+        exportarRegistrosACSV(datos, `telemetria_bamx_${inicio}_al_${fin}.csv`);
+      } catch (err) {
+        console.error("Error exportando rango:", err);
+        alert("Error al descargar el rango de fechas desde Supabase.");
+      } finally {
+        btnExport.disabled = false;
+        btnExport.textContent = "📅 Descargar Reporte CSV";
+      }
+    }
 
     btnClear.addEventListener("click", async () => {
       await cargarHistorialSupabase();
       toggleInfoModal(false);
       alert(`Historial sincronizado con Supabase (${dbRecords.length} registros).`);
     });
+
+    // Inicializar selector en "Última semana" al abrir el tablero
+    seleccionarRangoDias(7);
   </script>
 </body>
 </html>
