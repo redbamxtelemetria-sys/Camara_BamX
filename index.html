@@ -455,11 +455,11 @@
       </div>
     </div>
 
-    <!-- Panel de Exportación Histórica por Fechas y Semanas -->
+    <!-- Panel de Exportación Histórica por Fechas -->
     <div class="zone-panel export-side">
       <div class="zone-header">
         <span class="zone-title">Exportación de Bitácora Histórica · Filtro por Fechas</span>
-        <span class="tag" id="exportStatusTag">CLASIFICADO POR SEMANA (ISO)</span>
+        <span class="tag" id="exportStatusTag">HISTORIAL SUPABASE</span>
       </div>
 
       <div class="filter-controls">
@@ -808,7 +808,7 @@
     });
 
     // ==========================================
-    // 6. EXPORTACIÓN CSV (RECIENTE Y POR RANGO DE FECHAS)
+    // 6. EXPORTACIÓN CSV POR RANGO DE FECHAS
     // ==========================================
     function formatoFechaInput(fechaObj) {
       const anio = fechaObj.getFullYear();
@@ -835,7 +835,6 @@
     function exportarRegistrosACSV(registros, nombreArchivo) {
       const headers = [
         "Fecha_Hora_Local",
-        "Semana_Anio",
         "Dispositivo",
         "Temp_SHT31_C",
         "Hum_SHT31_%",
@@ -849,13 +848,11 @@
         const fechaLocal = new Date(r.created_at).toLocaleString("es-MX").replace(",", "");
         return [
           `"${fechaLocal}"`,
-          `"${r.semana_anio || ""}"`,
           `"${r.dispositivo_id || "camara_01"}"`,
           r.temp_sht31 ?? "",
           r.humedad_sht31 ?? "",
           r.punto_rocio ?? "",
           r.temp_sonda_ds18b20 ?? "",
-          r.pwm_ventiladores ?? 0,
           `"${(r.estado_alerta || "NORMAL").replace(/"/g, '""')}"`,
           `"${(r.detalle_error || "NINGUNO").replace(/"/g, '""')}"`
         ].join(",");
@@ -873,8 +870,6 @@
       URL.revokeObjectURL(url);
     }
 
-
-    // Panel inferior: consulta y descarga exactamente el rango de fechas elegido
     async function descargarCSVPorFechas() {
       const inicio = document.getElementById("fechaInicio").value;
       const fin = document.getElementById("fechaFin").value;
@@ -897,7 +892,7 @@
       btnExport.textContent = "⏳ Consultando Supabase...";
 
       try {
-        const urlConsulta = `${SUPABASE_URL}?select=created_at,semana_anio,dispositivo_id,temp_sht31,humedad_sht31,punto_rocio,temp_sonda_ds18b20,estado_alerta,detalle_error&dispositivo_id=eq.camara_01&created_at=gte.${encodeURIComponent(inicioISO)}&created_at=lte.${encodeURIComponent(finISO)}&order=created_at.asc&limit=50000`;
+        const urlConsulta = `${SUPABASE_URL}?select=*&dispositivo_id=eq.camara_01&created_at=gte.${encodeURIComponent(inicioISO)}&created_at=lte.${encodeURIComponent(finISO)}&order=created_at.asc&limit=50000`;
 
         const resp = await fetch(urlConsulta, {
           headers: {
@@ -918,7 +913,7 @@
         exportarRegistrosACSV(datos, `telemetria_bamx_${inicio}_al_${fin}.csv`);
       } catch (err) {
         console.error("Error exportando rango:", err);
-        alert("Error al descargar el rango de fechas desde Supabase.");
+        alert(`Error al descargar desde Supabase: ${err.message}`);
       } finally {
         btnExport.disabled = false;
         btnExport.textContent = "📅 Descargar Reporte CSV";
