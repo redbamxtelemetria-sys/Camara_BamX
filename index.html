@@ -727,7 +727,6 @@
 
           if (lastEspMessageTime === 0) {
             actualizarEstadoSensores(ultimo.temp_sht31, ultimo.humedad_sht31, ultimo.temp_sonda_ds18b20, true);
-            document.getElementById("fanPwmSub").textContent = `Ventiladores PWM: ${ultimo.pwm_ventiladores} %`;
             updateDewPointSection(ultimo.temp_sht31, ultimo.humedad_sht31);
           }
         } else {
