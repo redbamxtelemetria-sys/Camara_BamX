@@ -82,14 +82,19 @@
     .badge { background: var(--bamx-red); color: white; }
     .badge.online { background: var(--bamx-green); }
 
-    .container { max-width: 1220px; margin: 20px auto; padding: 0 20px 30px; }
+    .container { max-width: 1320px; margin: 20px auto; padding: 0 20px 30px; }
 
+    /* Tres tarjetas en fila: SHT31 | DS18B20 | Punto de Rocío */
     .split-layout {
       display: grid;
-      grid-template-columns: 1.35fr 1fr;
-      gap: 20px;
+      grid-template-columns: 1.3fr 1fr 1fr;
+      gap: 18px;
+      align-items: stretch;
     }
-    @media (max-width: 840px) {
+    @media (max-width: 1080px) {
+      .split-layout { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 720px) {
       .split-layout { grid-template-columns: 1fr; }
     }
 
@@ -98,18 +103,15 @@
       border: 1px solid var(--border);
       border-top: 5px solid var(--bamx-green);
       border-radius: 14px;
-      padding: 20px;
+      padding: 18px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 12px;
       box-shadow: 0 4px 12px rgba(16, 42, 67, 0.05);
       transition: border-color 0.2s;
     }
     .zone-panel.probe-side { border-top-color: var(--bamx-orange); }
-    .zone-panel.dew-side {
-      border-top-color: var(--dew-cyan);
-      margin-top: 20px;
-    }
+    .zone-panel.dew-side { border-top-color: var(--dew-cyan); }
     .zone-panel.export-side {
       border-top-color: var(--bamx-green);
       margin-top: 20px;
@@ -120,15 +122,15 @@
 
     .zone-header {
       display: flex; justify-content: space-between; align-items: center;
-      border-bottom: 1px solid var(--border); padding-bottom: 10px; flex-wrap: wrap; gap: 8px;
+      border-bottom: 1px solid var(--border); padding-bottom: 10px; flex-wrap: wrap; gap: 6px;
     }
-    .zone-title { font-size: 0.92rem; font-weight: 800; color: var(--bamx-green-dark); text-transform: uppercase; }
+    .zone-title { font-size: 0.88rem; font-weight: 800; color: var(--bamx-green-dark); text-transform: uppercase; }
     .zone-title.probe { color: #9a3412; }
     .zone-title.dew { color: #0369a1; }
 
     .tag {
       background: var(--bamx-green-soft); color: var(--bamx-green);
-      padding: 4px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 700;
+      padding: 4px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 700;
     }
     .tag.probe { background: #fef3c7; color: var(--bamx-orange); }
     .tag.dew { background: var(--dew-soft); color: #0369a1; }
@@ -142,43 +144,22 @@
       border-radius: 10px;
       padding: 14px;
     }
-    .metric-label { font-size: 0.74rem; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+    .metric-label { font-size: 0.73rem; color: var(--muted); font-weight: 700; text-transform: uppercase; }
     .metric-value {
-      font-size: 2.1rem; font-weight: 800; margin: 6px 0 2px;
+      font-size: 2rem; font-weight: 800; margin: 6px 0 2px;
       color: var(--text); font-variant-numeric: tabular-nums;
     }
     .metric-value.disconnected {
-      font-size: 1.35rem;
+      font-size: 1.25rem;
       color: var(--bamx-red);
       letter-spacing: 0.02em;
     }
-    .metric-sub { font-size: 0.8rem; color: var(--muted); }
+    .metric-sub { font-size: 0.78rem; color: var(--muted); }
 
     .status-ok { color: var(--bamx-green); }
     .status-warn { color: var(--bamx-orange); }
     .status-alert { color: var(--bamx-red); }
     .status-dew { color: var(--dew-cyan); }
-
-    .dew-card {
-      background: #f8fafc;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 16px 18px;
-    }
-    .dew-card-title {
-      font-size: 0.78rem;
-      font-weight: 800;
-      text-transform: uppercase;
-      color: #0369a1;
-      margin-bottom: 10px;
-    }
-    .dew-values-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 12px;
-    }
 
     /* Barra de exportación por fechas */
     .filter-controls {
@@ -379,7 +360,7 @@
 
   <div class="container">
     <div class="split-layout">
-      <!-- Panel Izquierdo: Sensor Principal SHT31 -->
+      <!-- Panel 1 (Izquierda): Sensor Principal SHT31 -->
       <div class="zone-panel" id="shtPanel">
         <div class="zone-header">
           <span class="zone-title">Cámara Principal · Sensor SHT31</span>
@@ -403,7 +384,7 @@
         <div class="metric-box" style="display: flex; justify-content: space-between; align-items: center;">
           <div>
             <div class="metric-label">Estado Operativo General</div>
-            <div style="font-size: 1.25rem; font-weight: 800; margin-top: 4px;" id="opStatus" class="status-ok">ESPERANDO</div>
+            <div style="font-size: 1.2rem; font-weight: 800; margin-top: 4px;" id="opStatus" class="status-ok">ESPERANDO</div>
           </div>
           <div style="text-align: right;">
             <div class="metric-sub" id="lastLogText">Cargando historial...</div>
@@ -412,23 +393,23 @@
         </div>
       </div>
 
-      <!-- Panel Derecho: Sonda DS18B20 -->
+      <!-- Panel 2 (Centro): Sonda DS18B20 -->
       <div class="zone-panel probe-side" id="dsPanel">
         <div class="zone-header">
-          <span class="zone-title probe">Sonda Auxiliar · Sensor DS18B20</span>
+          <span class="zone-title probe">Sonda Auxiliar · DS18B20</span>
           <span class="tag waiting" id="dsStateTag">1-WIRE · ESPERANDO DATOS</span>
         </div>
 
         <div class="metric-box" style="flex: 1; display: flex; flex-direction: column; justify-content: center;">
           <div class="metric-label">Temperatura Sonda DS18B20</div>
-          <div class="metric-value" id="dsTemp" style="font-size: 2.6rem;">-- °C</div>
-          <div class="metric-sub" id="dsSubText">Medición puntual de temperatura · Sonda sumergible</div>
+          <div class="metric-value" id="dsTemp" style="font-size: 2.4rem;">-- °C</div>
+          <div class="metric-sub" id="dsSubText">Medición puntual · Sonda sumergible</div>
         </div>
 
         <div class="metric-box" style="display: flex; justify-content: space-between; align-items: center;">
           <div>
-            <div class="metric-label">Diferencial (SHT31 − DS18B20)</div>
-            <div style="font-size: 1.15rem; font-weight: 800; margin-top: 4px;" id="sensorDiffVal">-- °C</div>
+            <div class="metric-label">Diferencial (SHT31 − DS)</div>
+            <div style="font-size: 1.1rem; font-weight: 800; margin-top: 4px;" id="sensorDiffVal">-- °C</div>
           </div>
           <div style="text-align: right;">
             <div class="metric-sub">Respaldo térmico</div>
@@ -436,25 +417,28 @@
           </div>
         </div>
       </div>
-    </div>
 
-    <!-- Recuadro: Punto de Rocío · Control de Condensación -->
-    <div class="zone-panel dew-side">
-      <div class="zone-header">
-        <span class="zone-title dew">Punto de Rocío · Control de Condensación (Fórmula de Magnus)</span>
-        <span class="tag dew" id="dewRiskTag">SIN CONDENSACIÓN EN PRODUCTO</span>
-      </div>
+      <!-- Panel 3 (Derecha): Punto de Rocío · Control de Condensación -->
+      <div class="zone-panel dew-side">
+        <div class="zone-header">
+          <span class="zone-title dew">Punto de Rocío · Magnus</span>
+          <span class="tag dew" id="dewRiskTag">SIN CONDENSACIÓN</span>
+        </div>
 
-      <div class="dew-card">
-        <div class="dew-card-title">Cálculo en tiempo real (SHT31)</div>
-        <div class="dew-values-row">
+        <div class="metric-box" style="flex: 1; display: flex; flex-direction: column; justify-content: center;">
+          <div class="metric-label">Punto de Rocío (T<sub>d</sub>)</div>
+          <div class="metric-value status-dew" id="dewPointVal" style="font-size: 2.4rem;">-- °C</div>
+          <div class="metric-sub">Cálculo en tiempo real (SHT31)</div>
+        </div>
+
+        <div class="metric-box" style="display: flex; justify-content: space-between; align-items: center;">
           <div>
-            <div class="metric-label">Punto de Rocío (T<sub>d</sub>)</div>
-            <div class="metric-value status-dew" id="dewPointVal">-- °C</div>
+            <div class="metric-label">Margen sobre rocío</div>
+            <div style="font-size: 1.15rem; font-weight: 800; margin-top: 4px;" id="dewMarginVal" class="status-ok">-- °C</div>
           </div>
           <div style="text-align: right;">
-            <div class="metric-label">Margen sobre rocío</div>
-            <div style="font-size: 1.5rem; font-weight: 800; margin-top: 6px;" id="dewMarginVal" class="status-ok">-- °C</div>
+            <div class="metric-sub">Umbral seguro</div>
+            <div class="metric-sub">&gt; +1.5 °C</div>
           </div>
         </div>
       </div>
@@ -590,12 +574,12 @@
 
       if (diffAir <= 1.5) {
         marginEl.className = "status-alert";
-        riskTag.textContent = "RIESGO DE CONDENSACIÓN";
+        riskTag.textContent = "RIESGO CONDENSACIÓN";
         riskTag.style.background = "#fee2e2";
         riskTag.style.color = "#991b1b";
       } else {
         marginEl.className = "status-ok";
-        riskTag.textContent = "SIN CONDENSACIÓN EN PRODUCTO";
+        riskTag.textContent = "SIN CONDENSACIÓN";
         riskTag.style.background = "var(--dew-soft)";
         riskTag.style.color = "#0369a1";
       }
@@ -643,8 +627,8 @@
         dsStateTag.className   = esHistorial ? "tag waiting" : "tag probe";
         dsTempEl.textContent   = `${Number(tDs).toFixed(1)} °C`;
         dsTempEl.className     = "metric-value";
-        dsTempEl.style.fontSize = "2.6rem";
-        dsSubText.textContent  = "Medición puntual de temperatura · Sonda sumergible";
+        dsTempEl.style.fontSize = "2.4rem";
+        dsSubText.textContent  = "Medición puntual · Sonda sumergible";
         dsBusSub.textContent   = "Bus 1-Wire activo · GPIO 14";
       } else {
         dsPanel.classList.add("sensor-offline");
@@ -652,8 +636,8 @@
         dsStateTag.className   = "tag offline";
         dsTempEl.textContent   = "DESCONECTADO";
         dsTempEl.className     = "metric-value disconnected";
-        dsTempEl.style.fontSize = "1.75rem";
-        dsSubText.textContent  = "Revisar cable de datos o resistencia pull-up en GPIO 14";
+        dsTempEl.style.fontSize = "1.6rem";
+        dsSubText.textContent  = "Revisar cable de datos o pull-up en GPIO 14";
         dsBusSub.textContent   = "Sin respuesta 1-Wire";
       }
 
